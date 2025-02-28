@@ -23,7 +23,7 @@ RRF_UPLOAD       = '%s/rr_upload?name=0%%3A%%2F%s&time=%s&crc32=%s'
 RRF_OBJECT_MODEL = '%s/rr_model?flags=d99fn'
 RRF_SEQS         = '%s/rr_model?key=seqs.reply'
 RRF_GCODE        = '%s/rr_gcode?gcode=%s'
-RRF_SHA1_FILE    = 'M38 "/%s"'
+RRF_CRC32_FILE    = 'M38 "/%s"'
 RRF_REPLY        = '%s/rr_reply'
 
 def find_base(cwd):
@@ -287,7 +287,7 @@ def listfiles(db, prefix, folder, token = 0):
         "select digest from file_info where basedir = ? and name = ?",
         (folder,f['name']))]
       existing_digest = None
-      dgst = remote_sha1(prefix, folder + "/" + f['name'])
+      dgst = remote_crc32(prefix, folder + "/" + f['name'])
       overwrite = True
       if len(cur) > 0:
         existing_digest = cur[0]
@@ -369,12 +369,12 @@ def remote_gcode(prefix, gcode):
   return urllib.request.urlopen(RRF_REPLY % prefix).read().decode("utf-8")
 
 # this is surprisingly slower than just fetching the files outright  :(
-def remote_sha1(prefix, file, depth=0):
-  digest = remote_gcode(prefix, RRF_SHA1_FILE % file).strip()
-  if len(digest) != 40:
+def remote_crc32(prefix, file, depth=0):
+  digest = remote_gcode(prefix, RRF_CRC32_FILE % file).strip()
+  if len(digest) != 8:
     if depth > 1:
       print(file + ": digest fetch failing [%s], retrying..." % digest)
-    return remote_sha1(prefix, file, depth + 1)
+    return remote_crc32(prefix, file, depth + 1)
   return digest
 
 def crc32(folder, filename):
@@ -383,15 +383,7 @@ def crc32(folder, filename):
     return hex(ctypes.c_ulong(zlib.crc32(f.read())).value)[2:]
 
 def digest(folder, filename):
-  return _digest(folder, filename, hashlib.sha1())
-
-def _digest(folder, filename, _digest):
-  with open(filename, "rb") as f:
-    bs = f.read(8192)
-    while bs:
-      _digest.update(bs)
-      bs = f.read(8192)
-  return _digest.hexdigest()
+    return crc32(folder, filename)
   
 if __name__ == '__main__':
   main()
